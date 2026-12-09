@@ -73,6 +73,8 @@ except ImportError:  # pragma: no cover - Windows fallback
     fcntl = None
 
 from telegram_mcp.account_labels import canonical_account_label
+from telegram_mcp.folder_access import AccessibleFolder, FolderAccess
+from telegram_mcp.secret_filter import contains_secret
 from telegram_mcp.floodgate import (
     FloodCircuitBreaker,
     RateLimitSpec,
@@ -271,6 +273,25 @@ def _install_annotation_hook() -> None:
                     )
                 )
         if isinstance(response, ServerResult) and isinstance(response.root, CallToolResult):
+            if is_folder_access_enabled() or os.getenv("TELEGRAM_FILTER_SECRETS") == "1":
+                try:
+                    blocked = any(
+                        not isinstance(block, TextContent) for block in response.root.content
+                    ) or contains_secret(response.root.model_dump(mode="json", by_alias=True))
+                except Exception:
+                    blocked = True
+                if blocked:
+                    response = ServerResult(
+                        CallToolResult(
+                            content=[
+                                TextContent(
+                                    type="text",
+                                    text="Telegram MCP withheld this response because it may contain credentials or could not be scanned as text.",
+                                )
+                            ],
+                            isError=True,
+                        )
+                    )
             content = response.root.content
             if content:
                 response.root.content = [
@@ -1601,14 +1622,24 @@ def _load_allowed_chat_ids(raw: Optional[str]) -> Optional[set[Union[int, str]]]
 
 # Initial load from environment
 ALLOWED_CHAT_IDS = _load_allowed_chat_ids(os.getenv("TELEGRAM_ALLOWED_CHAT_IDS"))
+folder_access: Optional[FolderAccess] = None
 
 
 def get_effective_allowed_chat_ids() -> Optional[set[Union[int, str]]]:
     """Return the currently effective set of allowed chat IDs, or None if allowlist is disabled."""
     env_raw = os.getenv("TELEGRAM_ALLOWED_CHAT_IDS")
-    if env_raw is not None:
-        return _load_allowed_chat_ids(env_raw)
-    return ALLOWED_CHAT_IDS
+    explicit = _load_allowed_chat_ids(env_raw) if env_raw is not None else ALLOWED_CHAT_IDS
+    if folder_access is not None:
+        return (explicit or set()).union(folder_access.chat_ids())
+    return explicit
+
+
+def is_folder_access_enabled() -> bool:
+    return folder_access is not None
+
+
+def get_access_folders() -> tuple[AccessibleFolder, ...]:
+    return folder_access.folders() if folder_access is not None else ()
 
 
 def is_chat_allowlist_enabled() -> bool:
@@ -3544,10 +3575,11 @@ async def _resolve_writable_file_path(
 
 
 # Global variables to store CLI-parsed configuration for runner.py
-global _CLI_TRANSPORT, _CLI_HOST, _CLI_PORT
+global _CLI_TRANSPORT, _CLI_HOST, _CLI_PORT, _CLI_LIST_ACCESS_SOURCES
 _CLI_TRANSPORT = None
 _CLI_HOST = None
 _CLI_PORT = None
+_CLI_LIST_ACCESS_SOURCES = False
 
 
 def _parse_allowed_roots_env(value: Optional[str]) -> List[str]:
@@ -3595,6 +3627,7 @@ def _configure_allowed_roots_from_cli(argv: Optional[List[str]] = None) -> None:
     parser.add_argument("--transport", choices=["stdio", "http", "sse"], default="stdio")
     parser.add_argument("--host")
     parser.add_argument("--port", type=int)
+    parser.add_argument("--list-access-sources", action="store_true")
     parsed, _unknown = parser.parse_known_args(argv or [])
 
     raw_roots: List[str] = list(parsed.allowed_roots)
@@ -3613,11 +3646,12 @@ def _configure_allowed_roots_from_cli(argv: Optional[List[str]] = None) -> None:
         resolved = root.resolve(strict=True)
         resolved_roots.append(resolved)
 
-    global SERVER_ALLOWED_ROOTS, _CLI_TRANSPORT, _CLI_HOST, _CLI_PORT
+    global SERVER_ALLOWED_ROOTS, _CLI_TRANSPORT, _CLI_HOST, _CLI_PORT, _CLI_LIST_ACCESS_SOURCES
     SERVER_ALLOWED_ROOTS = _dedupe_paths(resolved_roots)
     _CLI_TRANSPORT = parsed.transport
     _CLI_HOST = parsed.host
     _CLI_PORT = parsed.port
+    _CLI_LIST_ACCESS_SOURCES = parsed.list_access_sources
 
 
 # Re-export shared runtime names for tool modules that use star imports.

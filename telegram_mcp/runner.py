@@ -20,6 +20,13 @@ if hasattr(sys.stderr, "reconfigure"):
 
 from telegram_mcp import runtime as _runtime
 from telegram_mcp import transcription as _transcription
+from telegram_mcp.folder_access import (
+    FOLDER_READ_TOOLS,
+    FOLDER_REFRESH_SECONDS,
+    FOLDER_REQUEST_TIMEOUT,
+    fetch_selected_folders,
+    read_folders,
+)
 from telegram_mcp.runtime import *
 from telegram_mcp.singleton import (
     DEFAULT_GRACE_SECONDS,
@@ -344,7 +351,36 @@ async def _serve(transport: str) -> None:
         await mcp.run_stdio_async()
 
 
-async def _main() -> None:
+async def _sync_folder_access(policy: FolderAccess, client: TelegramClient) -> None:
+    async def read_members():
+        await ensure_connected(client)
+        return await fetch_selected_folders(client, policy.folder_ids)
+
+    while True:
+        delay = FOLDER_REFRESH_SECONDS
+        try:
+            folders = await asyncio.wait_for(read_members(), timeout=FOLDER_REQUEST_TIMEOUT)
+        except FloodWaitError as error:
+            policy.clear()
+            delay = max(delay, error.seconds)
+            logger.warning("Telegram rate-limited folder refresh. Folder access is paused.")
+        except Exception:
+            policy.clear()
+            logger.warning("Telegram folder refresh failed. Folder access is paused.")
+        else:
+            policy.update(folders)
+        await asyncio.sleep(delay)
+
+
+async def _print_access_sources(client: TelegramClient) -> None:
+    for folder in await read_folders(client):
+        title = getattr(folder.title, "text", folder.title)
+        print(f"folder\t{folder.id}\t{title!r}")
+    async for dialog in client.iter_dialogs():
+        print(f"chat\t{dialog.id}\t{dialog.name!r}")
+
+
+async def _main(*, list_access_sources: bool = False) -> None:
     connection_tasks: list[asyncio.Task] = []
 
     try:
@@ -352,6 +388,19 @@ async def _main() -> None:
         print(f"Starting {len(clients)} Telegram client(s) ({labels})...", file=sys.stderr)
         await asyncio.gather(*(_connect_or_skip(label, cl) for label, cl in list(clients.items())))
         labels = ", ".join(clients.keys())
+
+        policy = _runtime.folder_access
+        if list_access_sources or policy is not None:
+            if len(clients) != 1:
+                raise ValueError("Folder access requires one authorized Telegram user account.")
+            client = get_client()
+            if await client.is_bot():
+                raise ValueError("Folder access requires a Telegram user session.")
+            if list_access_sources:
+                await _print_access_sources(client)
+                return
+            if policy is not None and policy.folder_ids:
+                connection_tasks.append(asyncio.create_task(_sync_folder_access(policy, client)))
 
         # Warm entity caches — StringSession has no persistent cache,
         # so fetch all dialogs once per client to populate them.
@@ -466,6 +515,17 @@ async def _main() -> None:
 
 def main() -> None:
     _configure_allowed_roots_from_cli(sys.argv[1:])
+    if _runtime._CLI_LIST_ACCESS_SOURCES:
+        asyncio.run(_main(list_access_sources=True))
+        return
+
+    raw_folder_ids = os.getenv("TELEGRAM_ALLOWED_FOLDER_IDS")
+    if raw_folder_ids is not None:
+        try:
+            _runtime.folder_access = FolderAccess(raw_folder_ids)
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
+
     # Apply CLI transport/host/port overrides to environment (runtime sets globals)
     transport = _runtime._CLI_TRANSPORT or "stdio"
     host = _runtime._CLI_HOST
@@ -483,7 +543,10 @@ def main() -> None:
     # send_file is not exposed is a valid configuration, so the name check
     # has to see the full tool set.
     _runtime._apply_file_extension_overrides()
-    hidden, excluded = _runtime._apply_exposed_tools_mode()
+    if _runtime.folder_access is None:
+        hidden, excluded = _runtime._apply_exposed_tools_mode()
+    else:
+        hidden, excluded = _runtime._apply_exposed_tools_mode(mode=FOLDER_READ_TOOLS)
     if hidden:
         # These names are the menu for the "+" allowlist; without this line the
         # only way to find them is reading the tool annotations in the source.

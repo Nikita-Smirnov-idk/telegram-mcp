@@ -92,6 +92,33 @@ Set these options in `.env` or the server process environment. The [example envi
 | Limit local file access | File tools use directories advertised by the MCP client, or server roots such as `TELEGRAM_ALLOWED_ROOTS` for clients without root support. To enforce only the configured server roots, also set `TELEGRAM_SERVER_ROOTS_ONLY=1`. |
 | Use multiple accounts | Configure a session for each label, such as `TELEGRAM_SESSION_STRING_WORK`, then select it with `account="work"` on tools that accept an account. |
 
+### Read access to folders and individual chats
+
+This mode uses one Telegram user account and exposes four read-only MCP tools. Use the same user session as the server to list your source IDs in a local terminal. Stop any running MCP server using that session before listing the sources.
+
+```bash
+uv run telegram-mcp --list-access-sources
+```
+
+Set the folder IDs and any individual chat IDs in the server's environment or `.env`.
+
+```dotenv
+TELEGRAM_ALLOWED_FOLDER_IDS=2,5
+TELEGRAM_ALLOWED_CHAT_IDS=-1001234567890,987654321
+```
+
+The server checks the selected folders at startup and about once a minute on the same connection. It takes explicitly included or pinned chats, applies each folder's exclusions, and combines the result with your individual chat IDs. Folder categories such as all channels or all contacts grant no access. Adding or removing a chat takes effect after the next refresh without restarting the server. An individual chat or a chat present in another selected folder stays accessible.
+
+If Telegram cannot refresh the folders, only individual chats stay accessible. An empty selection grants access to zero chats. To use read-only mode with individual chats only, set `TELEGRAM_ALLOWED_FOLDER_IDS=`. Remove the variable to use the standard tool and chat settings.
+
+Call `list_folders` for the IDs and titles of accessible folders. Pass one of those IDs to `list_chats`, for example `{"folder_id": 2}`, to list the chats from that folder. Each chat includes its accessible folder memberships in `folders`. Use `get_messages` or `search_messages` with a chat ID to read its messages.
+
+### Credential filter
+
+Folder access checks tool responses for credentials on the server. Set `TELEGRAM_FILTER_SECRETS=1` to enable the same check in other modes. It checks text, structured results, and response metadata for known token formats, private key headers, embedded credentials in URLs, and values labeled as passwords, tokens, or other secrets. The scan runs locally without external verification.
+
+If the check finds a match or cannot scan the response, MCP returns a short error and withholds the whole response. This includes responses with binary content or more than one million characters of text to scan. An unlabeled password or an unfamiliar token format can pass the filter.
+
 ### Long-running servers
 
 - **Persist update state.** Stop processes using the session and run `uv run telegram-mcp-migrate-session`. Set `TELEGRAM_SESSION_NAME` to the printed path and remove `TELEGRAM_SESSION_STRING`, which takes precedence. Keep the resulting `.session` file private.

@@ -23,7 +23,7 @@ from telegram_mcp.folder_access import (
     FOLDER_READ_TOOLS,
     FOLDER_REFRESH_SECONDS,
     FOLDER_REQUEST_TIMEOUT,
-    get_folder_chat_ids,
+    fetch_selected_folders,
     read_folders,
 )
 from telegram_mcp.runtime import *
@@ -353,12 +353,12 @@ async def _serve(transport: str) -> None:
 async def _sync_folder_access(policy: FolderAccess, client: TelegramClient) -> None:
     async def read_members():
         await ensure_connected(client)
-        return await get_folder_chat_ids(client, policy.folder_ids)
+        return await fetch_selected_folders(client, policy.folder_ids)
 
     while True:
         delay = FOLDER_REFRESH_SECONDS
         try:
-            chat_ids = await asyncio.wait_for(read_members(), timeout=FOLDER_REQUEST_TIMEOUT)
+            folders = await asyncio.wait_for(read_members(), timeout=FOLDER_REQUEST_TIMEOUT)
         except FloodWaitError as error:
             policy.clear()
             delay = max(delay, error.seconds)
@@ -367,7 +367,7 @@ async def _sync_folder_access(policy: FolderAccess, client: TelegramClient) -> N
             policy.clear()
             logger.warning("Telegram folder refresh failed. Folder access is paused.")
         else:
-            policy.update(chat_ids)
+            policy.update(folders)
         await asyncio.sleep(delay)
 
 

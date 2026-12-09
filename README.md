@@ -83,7 +83,7 @@ Set these options in `.env` or the server process environment. The [example envi
 
 ### Read access to folders and individual chats
 
-This mode uses one Telegram user account and exposes `list_chats`, `get_messages`, and `search_messages` over MCP. Use the same user session as the server to list your source IDs in a local terminal. Stop any running MCP server using that session before listing the sources.
+This mode uses one Telegram user account and exposes four read-only MCP tools. Use the same user session as the server to list your source IDs in a local terminal. Stop any running MCP server using that session before listing the sources.
 
 ```bash
 uv run telegram-mcp --list-access-sources
@@ -98,7 +98,9 @@ TELEGRAM_ALLOWED_CHAT_IDS=-1001234567890,987654321
 
 The server checks the selected folders at startup and about once a minute on the same connection. It takes explicitly included or pinned chats, applies each folder's exclusions, and combines the result with your individual chat IDs. Folder categories such as all channels or all contacts grant no access. Adding or removing a chat takes effect after the next refresh without restarting the server. An individual chat or a chat present in another selected folder stays accessible.
 
-If Telegram cannot refresh the folders, only individual chats stay accessible. An empty selection grants access to zero chats. To use the same three tools with individual chats only, set `TELEGRAM_ALLOWED_FOLDER_IDS=`. Remove the variable to use the standard tool and chat settings.
+If Telegram cannot refresh the folders, only individual chats stay accessible. An empty selection grants access to zero chats. To use read-only mode with individual chats only, set `TELEGRAM_ALLOWED_FOLDER_IDS=`. Remove the variable to use the standard tool and chat settings.
+
+Call `list_folders` for the IDs and titles of accessible folders. Pass one of those IDs to `list_chats`, for example `{"folder_id": 2}`, to list the chats from that folder. Each chat includes its accessible folder memberships in `folders`. Use `get_messages` or `search_messages` with a chat ID to read its messages.
 
 ### Long-running servers
 

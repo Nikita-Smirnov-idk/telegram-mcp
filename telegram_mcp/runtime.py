@@ -71,7 +71,7 @@ except ImportError:  # pragma: no cover - Windows fallback
     fcntl = None
 
 from telegram_mcp.account_labels import canonical_account_label
-from telegram_mcp.folder_access import FolderAccess
+from telegram_mcp.folder_access import AccessibleFolder, FolderAccess
 from telegram_mcp.floodgate import (
     FloodCircuitBreaker,
     RateLimitSpec,
@@ -1613,6 +1613,10 @@ def get_effective_allowed_chat_ids() -> Optional[set[Union[int, str]]]:
 
 def is_folder_access_enabled() -> bool:
     return folder_access is not None
+
+
+def get_access_folders() -> tuple[AccessibleFolder, ...]:
+    return folder_access.folders() if folder_access is not None else ()
 
 
 def is_chat_allowlist_enabled() -> bool:

@@ -1,8 +1,8 @@
 """Chats MCP tools."""
 
+import re
 import secrets
 import struct
-import logging
 from datetime import timezone
 
 from telethon.errors import BotMethodInvalidError, FloodWaitError
@@ -198,13 +198,11 @@ async def _allowed_topic_top(cl, entity, allowed_topics):
         candidates = []
         for topic in topic_rows:
             top = by_id.get(getattr(topic, "top_message", None))
-            if top is not None and message_topic_id(top, True) in allowed_topics:
+            if getattr(top, "date", None) is not None and (
+                message_topic_id(top, True) in allowed_topics
+            ):
                 candidates.append(top)
-        return max(
-            candidates,
-            key=lambda m: (getattr(m, "date", None), getattr(m, "id", 0)),
-            default=None,
-        )
+        return max(candidates, key=lambda m: (m.date, m.id), default=None)
     except FloodWaitError:
         raise
     except Exception:
@@ -486,7 +484,7 @@ async def mark_topic_as_read(
             functions.messages.GetForumTopicsByIDRequest(peer=entity, topics=[topic_id])
         )
         topic = next((t for t in getattr(result, "topics", None) or [] if t.id == topic_id), None)
-        if topic is None:
+        if topic is None or isinstance(topic, types.ForumTopicDeleted):
             return f"Topic {topic_id} not found in chat {chat_id}."
 
         top_message = getattr(topic, "top_message", None)
@@ -848,8 +846,8 @@ async def list_chats(
     unmuted_only: bool = False,
     archived: Optional[bool] = None,
     with_about: bool = False,
-    include_last_message: bool = False,
     account: Optional[str] = None,
+    include_last_message: bool = False,
     folder_id: Optional[int] = None,
 ) -> str:
     """
@@ -1198,11 +1196,56 @@ async def search_public_chats(query: str, limit: int = 20, account: Optional[str
         return log_and_format_error("search_public_chats", e, query=query, limit=limit)
 
 
+# A t.me or telegram.me link whose path is <name>, a post link <name>/<id>,
+# or a channel web preview s/<name>[/<id>]. Only the scheme and host ignore case.
+_USERNAME_LINK_RE = re.compile(
+    r"(?i:(?:https?://)?(?:www\.)?(?:t|telegram)\.me/)"
+    r"(?:s/(?P<preview>[A-Za-z0-9_]{4,32})|(?P<name>[A-Za-z0-9_]{4,32}))"
+    r"(?:/[0-9]+)?/?(?:[?#].*)?",
+    re.ASCII | re.DOTALL,
+)
+# Telegram link routes of the same shape that are not usernames.
+_RESERVED_LINK_PATHS = frozenset(
+    {
+        "addemoji",
+        "addlist",
+        "addstickers",
+        "addstyle",
+        "addtheme",
+        "auction",
+        "boost",
+        "call",
+        "confirmphone",
+        "contact",
+        "giftcode",
+        "invoice",
+        "joinchat",
+        "login",
+        "newbot",
+        "oauth",
+        "proxy",
+        "setlanguage",
+        "share",
+        "socks",
+    }
+)
+
+
 def normalize_username(username: str) -> str:
-    """Normalize a username input by stripping @, t.me links, whitespace, query strings, and trailing slashes."""
+    """Normalize a username input by stripping @, t.me links, whitespace, query strings, and trailing slashes.
+
+    Post links (t.me/<name>/<id>), channel web previews (t.me/s/<name>) and
+    telegram.me links give <name>.
+    """
     if not username:
         return ""
     clean = str(username).strip()
+    link = _USERNAME_LINK_RE.fullmatch(clean)
+    if link:
+        if link.group("preview"):
+            return link.group("preview")
+        if link.group("name").lower() not in _RESERVED_LINK_PATHS:
+            return link.group("name")
     for prefix in ("https://t.me/", "http://t.me/", "t.me/"):
         if clean.startswith(prefix):
             clean = clean[len(prefix) :]
@@ -1223,7 +1266,7 @@ async def resolve_username(username: str, account: Optional[str] = None) -> str:
     Resolve a username to a user, channel, or chat ID with structured metadata.
 
     Accepts bare usernames ('durov'), handles with '@' ('@durov'),
-    or Telegram links ('t.me/durov', 'https://t.me/durov').
+    or Telegram links ('t.me/durov', 'https://t.me/durov', 't.me/durov/123').
     """
     try:
         clean_user = normalize_username(username)

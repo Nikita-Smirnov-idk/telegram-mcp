@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import os
 import sys
@@ -1277,6 +1276,23 @@ def test_message_formatting_sender_and_engagement_helpers():
     assert runtime.get_engagement_dict(message) == {"views": 10, "forwards": 2, "reactions": 3}
     assert runtime.get_engagement_info(SimpleNamespace()) == ""
     assert runtime.get_engagement_dict(SimpleNamespace()) is None
+
+
+@pytest.mark.parametrize(
+    ("message", "expected", "text"),
+    [
+        (
+            SimpleNamespace(views=0, forwards=0),
+            {"views": 0, "forwards": 0},
+            " | views:0, forwards:0",
+        ),
+        (SimpleNamespace(reactions=SimpleNamespace()), {"reactions": 0}, " | reactions:0"),
+        (SimpleNamespace(views=None, forwards=4), {"forwards": 4}, " | forwards:4"),
+    ],
+)
+def test_engagement_formats_preserve_zero_and_missing_values(message, expected, text):
+    assert runtime.get_engagement_dict(message) == expected
+    assert runtime.get_engagement_info(message) == text
 
 
 def test_log_and_format_error_returns_custom_and_generated_messages(caplog):

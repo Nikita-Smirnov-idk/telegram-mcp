@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, List, Optional
 
 from telethon.tl import functions, types
-from telethon.tl.types import Channel, Chat, User
+from telethon.tl.types import User
 
 AVATAR_SOURCE = "avatars"
 MESSAGE_SOURCE = "messages"
@@ -95,18 +95,22 @@ async def _list_chat_avatar_references(client, entity, limit: int) -> List[Photo
     return references
 
 
+def _message_photo_reference(message: Any, photo: Any) -> PhotoReference:
+    return PhotoReference(
+        identifier=message.id,
+        photo=photo,
+        is_current=False,
+        taken_at=getattr(message, "date", None),
+        caption=getattr(message, "message", "") or "",
+    )
+
+
 async def _list_message_photo_references(client, entity, limit: int) -> List[PhotoReference]:
     photo_messages = await client.get_messages(
         entity, limit=limit, filter=types.InputMessagesFilterPhotos()
     )
     return [
-        PhotoReference(
-            identifier=message.id,
-            photo=message.photo,
-            is_current=False,
-            taken_at=getattr(message, "date", None),
-            caption=getattr(message, "message", "") or "",
-        )
+        _message_photo_reference(message, message.photo)
         for message in photo_messages
         if getattr(message, "photo", None) is not None
     ]
@@ -138,13 +142,7 @@ async def find_photo_reference(
         photo = getattr(message, "photo", None)
         if photo is None:
             return None
-        return PhotoReference(
-            identifier=message.id,
-            photo=photo,
-            is_current=False,
-            taken_at=getattr(message, "date", None),
-            caption=getattr(message, "message", "") or "",
-        )
+        return _message_photo_reference(message, photo)
 
     references = await list_photo_references(client, entity, resolved_source, search_depth)
     if not references:
@@ -157,11 +155,12 @@ async def find_photo_reference(
 
 def _thumbnail_size_index(photo: Any) -> Optional[int]:
     available_sizes = getattr(photo, "sizes", None) or []
-    widths = [(index, getattr(size, "w", 0) or 0) for index, size in enumerate(available_sizes)]
-    within_target = [index for index, width in widths if 0 < width <= THUMBNAIL_TARGET_PIXELS]
-    if within_target:
-        return within_target[-1]
-    return None
+    selected_index = None
+    for index, size in enumerate(available_sizes):
+        width = getattr(size, "w", 0) or 0
+        if 0 < width <= THUMBNAIL_TARGET_PIXELS:
+            selected_index = index
+    return selected_index
 
 
 async def download_photo_bytes(
@@ -175,10 +174,3 @@ async def download_photo_bytes(
             if downloaded:
                 return downloaded
     return await client.download_media(reference.photo, file=bytes)
-
-
-def peer_supports_source(entity: Any, source: str) -> bool:
-    """Whether the peer can serve the source at all, used to explain empty results."""
-    if validate_source(source) == MESSAGE_SOURCE:
-        return isinstance(entity, (Chat, Channel, User))
-    return True

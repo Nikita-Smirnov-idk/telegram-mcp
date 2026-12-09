@@ -24,9 +24,20 @@ Connect an MCP client to your Telegram account through Telethon. Search conversa
 
 </details>
 
+## Upgrading running clients
+
+> [!IMPORTANT]
+> When upgrading clients that share a Telegram session or session pool, keep their lock files in place. Starting two processes with the same session can trigger Telegram's `AuthKeyDuplicatedError` and invalidate the session for both.
+
+On the same host, you can upgrade one client at a time when both versions see the same temporary directory. The new client holds both the per-user locks and the older temporary-directory locks. An active exclusive session stays with its current client. The replacement can connect after that client exits, or immediately with a different free pool slot.
+
+If older clients use different temporary directories, run `python -c "import tempfile; print(tempfile.gettempdir())"` in **each old launch environment**. Set `TELEGRAM_LEGACY_TMPDIRS` on **every upgraded client** to the absolute paths it must share, separated by `:` on Unix or `;` on Windows. For example, `TELEGRAM_LEGACY_TMPDIRS=/srv/agent/tmp:/srv/service/tmp`. Keep the setting until the last old client exits and can no longer restart. Two old clients in different temporary directories still cannot see each other's locks.
+
+If any old lock directory is unknown, inaccessible, in another filesystem namespace, or an old client used its fallback directly in the temporary directory, stop the old clients using those sessions and disable their automatic restart before starting replacements. Other accounts can stay online.
+
 ## Quick start
 
-Use Python 3.10+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). Install from this repository. The `telegram-mcp` package on PyPI belongs to a different project.
+Use Python 3.11+ and [uv](https://docs.astral.sh/uv/getting-started/installation/). Install from this repository. The `telegram-mcp` package on PyPI belongs to a different project.
 
 ```sh
 git clone https://github.com/chigwell/telegram-mcp.git
@@ -127,7 +138,25 @@ The [MCP tool reference](https://docs.telegram-mcp.com/reference/) lists every r
 
 ## Development
 
-Run `uv run pytest` for the test suite. Build the searchable tool reference from the registered tools with `uv run --locked --no-dev --group docs python scripts/build_docs.py`.
+Install the Git hooks once with `uv run --locked pre-commit install`. Commits check staged Python files with the locked versions of Black and Flake8. Dockerfile and Compose edits run their own checks. To check the whole tree, run `uv run --locked pre-commit run --all-files`.
+
+Every PR runs the full test suite and builds the Python distributions and Docker images. To run these checks locally:
+
+```sh
+bash scripts/test_coverage.sh
+uv build && uv run --locked python scripts/check_wheel.py
+docker compose --env-file .env.example config --no-env-resolution --quiet
+docker build --target production .
+docker build --target development .
+```
+
+The PR summary shows branch coverage for all shipped Python code. The 80% minimum applies to the combined coverage of `main.py`, `sanitize.py`, and `telegram_mcp/runtime.py`.
+
+Security checks run Bandit on shipped code and compare locked dependencies against the PR base with Trivy. Only newly introduced Critical package advisories fail the dependency check. The built production image has a separate informational report because Docker resolves `requirements.txt` independently of `uv.lock`.
+
+After the workflows are available on the default branch, require **Check Linting & Formatting**, **Pytest With Coverage**, **Build Docker Image (Multistage)** and **Security** in the main branch ruleset. Preserve the release deploy key bypass.
+
+Build the searchable tool reference from the registered tools with `uv run --locked --no-dev --group docs python scripts/build_docs.py`.
 
 [Tool implementations](telegram_mcp/tools/) · [Release history](https://github.com/chigwell/telegram-mcp/releases) · [Apache 2.0 license](LICENSE) · [Vendored Floodgate license](telegram_mcp/floodgate/rate_limiter.py)
 

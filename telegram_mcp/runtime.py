@@ -72,6 +72,7 @@ except ImportError:  # pragma: no cover - Windows fallback
 
 from telegram_mcp.account_labels import canonical_account_label
 from telegram_mcp.folder_access import AccessibleFolder, FolderAccess
+from telegram_mcp.secret_filter import contains_secret
 from telegram_mcp.floodgate import (
     FloodCircuitBreaker,
     RateLimitSpec,
@@ -263,6 +264,25 @@ def _install_annotation_hook() -> None:
                     )
                 )
         if isinstance(response, ServerResult) and isinstance(response.root, CallToolResult):
+            if is_folder_access_enabled() or os.getenv("TELEGRAM_FILTER_SECRETS") == "1":
+                try:
+                    blocked = any(
+                        not isinstance(block, TextContent) for block in response.root.content
+                    ) or contains_secret(response.root.model_dump(mode="json", by_alias=True))
+                except Exception:
+                    blocked = True
+                if blocked:
+                    response = ServerResult(
+                        CallToolResult(
+                            content=[
+                                TextContent(
+                                    type="text",
+                                    text="Telegram MCP withheld this response because it may contain credentials or could not be scanned as text.",
+                                )
+                            ],
+                            isError=True,
+                        )
+                    )
             content = response.root.content
             if content:
                 response.root.content = [

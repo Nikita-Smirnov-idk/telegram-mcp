@@ -102,6 +102,12 @@ If Telegram cannot refresh the folders, only individual chats stay accessible. A
 
 Call `list_folders` for the IDs and titles of accessible folders. Pass one of those IDs to `list_chats`, for example `{"folder_id": 2}`, to list the chats from that folder. Each chat includes its accessible folder memberships in `folders`. Use `get_messages` or `search_messages` with a chat ID to read its messages.
 
+### Credential filter
+
+Folder access checks tool responses for credentials on the server. Set `TELEGRAM_FILTER_SECRETS=1` to enable the same check in other modes. It checks text, structured results, and response metadata for known token formats, private key headers, embedded credentials in URLs, and values labeled as passwords, tokens, or other secrets. The scan runs locally without external verification.
+
+If the check finds a match or cannot scan the response, MCP returns a short error and withholds the whole response. This includes responses with binary content or more than one million characters of text to scan. An unlabeled password or an unfamiliar token format can pass the filter.
+
 ### Long-running servers
 
 - **Persist update state.** Stop processes using the session and run `uv run telegram-mcp-migrate-session`. Set `TELEGRAM_SESSION_NAME` to the printed path and remove `TELEGRAM_SESSION_STRING`, which takes precedence. Keep the resulting `.session` file private.

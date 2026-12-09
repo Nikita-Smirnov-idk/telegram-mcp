@@ -878,10 +878,13 @@ async def list_chats(
     try:
         if limit <= 0:
             return "No chats found matching the criteria."
+        folder_scope = is_folder_access_enabled()
+        if folder_scope and not get_effective_allowed_chat_ids():
+            return "No chats found matching the criteria."
         cl = get_client(account)
         await ensure_connected(cl)
         try:
-            if is_chat_blocklist_enabled():
+            if folder_scope or is_chat_blocklist_enabled():
                 dialogs = []
                 async for dialog in cl.iter_dialogs(archived=archived):
                     if is_chat_allowed(get_marked_id(dialog.entity), dialog.entity):

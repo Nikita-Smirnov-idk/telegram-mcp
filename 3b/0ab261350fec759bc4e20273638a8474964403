@@ -1,0 +1,37 @@
+telegram_mcp/runtime.py
+  s_3dd698542a4e7d::t_1da40aee69236f 469-470
+  s_3dd698542a4e7d::t_81f38655c63e14 471,473,475
+  s_3dd698542a4e7d::t_e28b7e32c27375 514-516
+telegram_mcp/runner.py
+  s_3dd698542a4e7d::t_1da40aee69236f 558-559
+  s_3dd698542a4e7d::t_edf9dd42f3c3a4 549-550
+telegram_mcp/vps_connector.py
+  s_3dd698542a4e7d::t_129b4ada0a895b 1-2,29-51,57-58,61-63,67,71-81,87,133,135,140,149,166,182,184
+  s_3dd698542a4e7d::t_569f1828c2e561 3-18,22-28,59-60,82-86,88-95,102-114,118-126,130-132,134,136-139,141,145-148,150-165,172-181,183,185-191
+  s_3dd698542a4e7d::t_1da40aee69236f 64-66,68-70
+  s_3dd698542a4e7d::t_4043aee5ee9e22 19-21,52-56,96-101,115-117,127-129,142-144,167-171
+telegram_mcp/folder_access.py
+  s_3dd698542a4e7d::t_81f38655c63e14 11
+tests/test_vps_connector.py
+  s_3dd698542a4e7d::t_4043aee5ee9e22 38-40
+  s_3dd698542a4e7d::t_1da40aee69236f 1-37,41-43
+tests/test_folder_access.py
+  s_3dd698542a4e7d::t_f76d281dae3498 181-190,195,209
+  s_3dd698542a4e7d::t_4043aee5ee9e22 191-193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3b0ab261350fec759bc4e20273638a8474964403",
+  "prompts": {},
+  "sessions": {
+    "s_3dd698542a4e7d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a257bf-7861-7c92-bd6a-4179c60fd729",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "nikita <nikita.d.smirnov@gmail.com>"
+    }
+  }
+}

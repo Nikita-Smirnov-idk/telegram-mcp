@@ -8,7 +8,7 @@ from telethon import functions, types, utils
 
 FOLDER_REFRESH_SECONDS = 60
 FOLDER_REQUEST_TIMEOUT = 10
-FOLDER_READ_TOOLS = "none+list_folders,list_chats,get_messages,search_messages"
+FOLDER_READ_TOOLS = frozenset({"list_folders", "list_chats", "get_messages", "search_messages"})
 
 
 @dataclass(frozen=True)

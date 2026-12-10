@@ -546,8 +546,8 @@ def main() -> None:
     if _runtime.folder_access is None:
         hidden, excluded = _runtime._apply_exposed_tools_mode()
     else:
-        hidden, excluded = _runtime._apply_exposed_tools_mode(mode=FOLDER_READ_TOOLS)
-    if hidden:
+        hidden, excluded = _runtime._apply_exposed_tools_mode(allowed_tools=FOLDER_READ_TOOLS)
+    if hidden and _runtime.folder_access is None:
         # These names are the menu for the "+" allowlist; without this line the
         # only way to find them is reading the tool annotations in the source.
         print(
@@ -555,6 +555,8 @@ def main() -> None:
             f"after '+' to expose it: {', '.join(sorted(hidden))}",
             file=sys.stderr,
         )
+    elif hidden:
+        print(f"Folder access and tool configuration hide {len(hidden)} tool(s).", file=sys.stderr)
     if excluded:
         print(
             f"TELEGRAM_EXPOSED_TOOLS excludes {len(excluded)} tool(s) listed "

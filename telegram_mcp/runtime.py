@@ -466,11 +466,13 @@ def _reject_unknown_exposed_tools(
 
 
 def _apply_exposed_tools_mode(
-    server: FastMCP = mcp, mode: Optional[str] = None
+    server: FastMCP = mcp,
+    mode: Optional[str] = None,
+    allowed_tools: Optional[frozenset[str]] = None,
 ) -> _ExposedToolsResult:
-    """Prune registered MCP tools according to the configured exposure mode."""
+    """Apply the configured exposure mode within an optional tool allowlist."""
     selected = _parse_exposed_tools_mode(mode)
-    if selected.base == "all" and not selected.exclusions:
+    if selected.base == "all" and not selected.exclusions and allowed_tools is None:
         return _ExposedToolsResult([], [])
 
     tools = list(server._tool_manager.list_tools())
@@ -509,7 +511,9 @@ def _apply_exposed_tools_mode(
     for tool in tools:
         if tool.name in excluded:
             result.excluded.append(tool.name)
-        elif not base_exposes(tool):
+        elif not base_exposes(tool) or (
+            allowed_tools is not None and tool.name not in allowed_tools
+        ):
             result.hidden.append(tool.name)
         else:
             continue

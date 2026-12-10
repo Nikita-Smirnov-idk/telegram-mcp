@@ -178,9 +178,21 @@ async def test_mcp_lists_selected_folders_and_all_chats_in_one_folder(monkeypatc
     assert json.loads(await chats.list_chats())["results"][0]["chat_id"] == 77
 
 
-def test_folder_mode_exposes_only_the_four_read_tools(monkeypatch):
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [
+        ("all", {"list_folders", "list_chats", "get_messages", "search_messages"}),
+        (
+            "none+list_chats,get_messages,search_messages,send_message",
+            {"list_chats", "get_messages", "search_messages"},
+        ),
+    ],
+)
+def test_folder_mode_intersects_read_only_tools_with_configuration(
+    monkeypatch, configured, expected
+):
     monkeypatch.setenv("TELEGRAM_ALLOWED_FOLDER_IDS", "2,5")
-    monkeypatch.setenv("TELEGRAM_EXPOSED_TOOLS", "all")
+    monkeypatch.setenv("TELEGRAM_EXPOSED_TOOLS", configured)
     monkeypatch.setattr(runtime, "folder_access", None)
     monkeypatch.setattr(runner.sys, "argv", ["telegram-mcp"])
     monkeypatch.setattr(runner, "_main", AsyncMock())
@@ -194,10 +206,5 @@ def test_folder_mode_exposes_only_the_four_read_tools(monkeypatch):
 
     assert runtime.folder_access.folder_ids == {2, 5}
     tools = runtime.mcp._tool_manager.list_tools()
-    assert {tool.name for tool in tools} == {
-        "list_folders",
-        "list_chats",
-        "get_messages",
-        "search_messages",
-    }
+    assert {tool.name for tool in tools} == expected
     assert all(tool.annotations.readOnlyHint for tool in tools)

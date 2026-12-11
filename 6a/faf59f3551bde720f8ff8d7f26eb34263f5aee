@@ -1,0 +1,30 @@
+tests/test_folder_access.py
+  s_1a5055e1cd8efa::t_f00a95a729b333 189-190
+  s_1a5055e1cd8efa::t_26ed4fe5596a48 185-187
+  s_1a5055e1cd8efa::t_ec1ae9bdcf8b8f 188
+telegram_mcp/tools/media.py
+  s_1a5055e1cd8efa::t_ac35d9bc3f58c3 1638-1641,1681,1687,1692,1697-1698,1706,1708-1709,1724-1730,1732-1739,1742-1743,1765-1767,1771-1776,1781-1782,1784-1786,1807-1808
+telegram_mcp/vps_connector.py
+  s_1a5055e1cd8efa::t_ac35d9bc3f58c3 14
+tests/test_inspect_document.py
+  s_1a5055e1cd8efa::t_26ed4fe5596a48 276-278
+  s_1a5055e1cd8efa::t_f00a95a729b333 31,33,160,251-275,279-283
+telegram_mcp/folder_access.py
+  s_1a5055e1cd8efa::t_ac35d9bc3f58c3 11-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6afaf59f3551bde720f8ff8d7f26eb34263f5aee",
+  "prompts": {},
+  "sessions": {
+    "s_1a5055e1cd8efa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26296-0376-7800-ae9a-cbf82bbe7949",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "nikita <nikita.d.smirnov@gmail.com>"
+    }
+  }
+}

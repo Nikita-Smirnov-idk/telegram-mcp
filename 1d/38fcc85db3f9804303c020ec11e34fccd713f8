@@ -1,0 +1,25 @@
+tests/test_inspect_document.py
+  s_1a5055e1cd8efa::t_9f711712411815 1,4,11,287-293,302-343,348-350
+  s_1a5055e1cd8efa::t_2ee30a5a5428f7 294-301,344-347
+  s_1a5055e1cd8efa::t_813b15cf2e0572 351-356
+telegram_mcp/tools/media.py
+  s_1a5055e1cd8efa::t_813b15cf2e0572 1698
+  s_1a5055e1cd8efa::t_bac5e5a7dcfc05 4,1643-1644,1671-1687,1689-1697,1699-1725,1740-1741,1747-1748,1754-1756,1774-1777,1790-1791
+  s_1a5055e1cd8efa::t_53d857d265eace 1688,1796
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1d38fcc85db3f9804303c020ec11e34fccd713f8",
+  "prompts": {},
+  "sessions": {
+    "s_1a5055e1cd8efa": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26296-0376-7800-ae9a-cbf82bbe7949",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "nikita <nikita.d.smirnov@gmail.com>"
+    }
+  }
+}

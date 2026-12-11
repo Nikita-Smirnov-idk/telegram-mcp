@@ -1,11 +1,14 @@
+import base64
 import io
 import inspect
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
 from pypdf import PdfWriter
 from mcp.server.fastmcp import Image
+from telethon import types
 
 from telegram_mcp.tools import media
 
@@ -281,3 +284,73 @@ async def test_inspect_document_aborts_download_when_size_is_unknown(monkeypatch
     monkeypatch.setattr(media, "_INSPECT_MAX_BYTES", 4)
 
     assert "too large" in await _inspect_document(123, 34)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("scan", [False, True])
+async def test_attachment_range_reads_an_opaque_file_beyond_preview_limit(monkeypatch, scan):
+    size = 9 * 1024 * 1024
+    document = types.Document(
+        id=71,
+        access_hash=0,
+        file_reference=b"",
+        date=None,
+        mime_type="application/octet-stream",
+        size=size,
+        dc_id=1,
+        attributes=[],
+    )
+    message = SimpleNamespace(
+        media=types.MessageMediaDocument(document=document),
+        file=SimpleNamespace(name="data.example", mime_type=document.mime_type, size=size),
+    )
+    client = MockClient(message)
+    client.download_media = AsyncMock(side_effect=AssertionError("full download"))
+    monkeypatch.setattr(media, "get_client", lambda account=None: client)
+    monkeypatch.setattr(media, "resolve_entity", AsyncMock(return_value="entity"))
+    monkeypatch.setattr(media._runtime, "is_folder_access_enabled", lambda: scan)
+    monkeypatch.delenv("TELEGRAM_FILTER_SECRETS", raising=False)
+    blob = bytes(range(256)) * (size // 256)
+    requests = []
+
+    def iter_download(attachment, **kwargs):
+        assert attachment is message.media
+        assert kwargs["limit"] == 1
+        requests.append(kwargs)
+
+        async def chunks():
+            start = kwargs["offset"]
+            yield memoryview(blob)[start : start + kwargs["chunk_size"]]
+
+        class Stream:
+            def __init__(self):
+                self.chunks = chunks()
+
+            async def __anext__(self):
+                return await anext(self.chunks)
+
+            async def close(self):
+                await self.chunks.aclose()
+
+        return Stream()
+
+    monkeypatch.setattr(client, "iter_download", iter_download, raising=False)
+    offset = size - 13
+    first = json.loads(await _inspect_document(123, 9, offset=offset, length=7))
+    last = json.loads(await _inspect_document(123, 9, offset=first["next_offset"], length=7))
+
+    assert first["attachment_id"] == last["attachment_id"] == "71"
+    assert first["encoding"] == last["encoding"] == "base64"
+    assert (
+        base64.b64decode(first["untrusted_bytes"]) + base64.b64decode(last["untrusted_bytes"])
+        == blob[offset:]
+    )
+    assert last["next_offset"] is None
+    assert requests[0]["offset"] <= offset and requests[0]["offset"] > media._INSPECT_MAX_BYTES
+    client.download_media.assert_not_awaited()
+
+    if scan:
+        credential = b"\npassword=fixture\n"
+        blob = blob[: offset - 5] + credential + blob[offset - 5 + len(credential) :]
+        result = await _inspect_document(123, 9, offset=offset, length=7)
+        assert "withheld this range" in result

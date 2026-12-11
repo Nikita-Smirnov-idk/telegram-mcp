@@ -28,8 +28,9 @@ class MockClient:
     async def get_messages(self, entity, ids):
         return self.message
 
-    async def download_media(self, msg, file):
+    async def download_media(self, msg, file, progress_callback):
         assert file is bytes
+        progress_callback(len(self.media_bytes), len(self.media_bytes))
         return self.media_bytes
 
 
@@ -156,7 +157,7 @@ def test_inspect_document_is_registered_and_read_only():
 async def test_inspect_document_zero_disk_footprint(monkeypatch, tmp_path):
     download_targets = []
 
-    async def mock_download_media(msg, file):
+    async def mock_download_media(msg, file, progress_callback):
         download_targets.append(file)
         return "Line 1\nLine 2".encode("utf-8")
 
@@ -247,3 +248,36 @@ async def test_inspect_document_does_not_download_a_file_it_cannot_read(monkeypa
 
     assert "is not currently supported" in result
     client.download_media.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("restricted", ["chat", "message", "ttl", "size"])
+async def test_inspect_document_checks_restrictions_before_downloading(monkeypatch, restricted):
+    entity = SimpleNamespace(noforwards=restricted == "chat")
+    msg = SimpleNamespace(
+        noforwards=restricted == "message",
+        media=SimpleNamespace(ttl_seconds=5 if restricted == "ttl" else None),
+        file=SimpleNamespace(name="notes.txt", mime_type="text/plain", size=5),
+    )
+    client = MockClient(msg, b"12345")
+    client.download_media = AsyncMock()
+    monkeypatch.setattr(media, "_INSPECT_MAX_BYTES", 4 if restricted == "size" else 8)
+    monkeypatch.setattr(media, "get_client", lambda account=None: client)
+    monkeypatch.setattr(media, "resolve_entity", AsyncMock(return_value=entity))
+
+    result = await _inspect_document(123, 34)
+
+    assert ("too large" if restricted == "size" else "restricted") in result
+    client.download_media.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_inspect_document_aborts_download_when_size_is_unknown(monkeypatch):
+    msg = SimpleNamespace(
+        media=object(), file=SimpleNamespace(name="notes.txt", mime_type="text/plain")
+    )
+    monkeypatch.setattr(media, "get_client", lambda account=None: MockClient(msg, b"12345"))
+    monkeypatch.setattr(media, "resolve_entity", AsyncMock(return_value="entity"))
+    monkeypatch.setattr(media, "_INSPECT_MAX_BYTES", 4)
+
+    assert "too large" in await _inspect_document(123, 34)

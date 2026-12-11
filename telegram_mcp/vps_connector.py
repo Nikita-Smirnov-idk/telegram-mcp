@@ -11,7 +11,7 @@ from pathlib import Path
 
 STATE = Path("/var/lib/telegram-mcp")
 SETTINGS = STATE / "settings.json"
-TOOLS = "none+list_chats,get_messages,search_messages"
+TOOLS = "none+list_chats,get_messages,search_messages,inspect_document"
 MCP_BINARY = "/opt/telegram-mcp/upstream/.venv/bin/telegram-mcp"
 
 

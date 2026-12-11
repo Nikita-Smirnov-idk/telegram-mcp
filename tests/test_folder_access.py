@@ -181,10 +181,13 @@ async def test_mcp_lists_selected_folders_and_all_chats_in_one_folder(monkeypatc
 @pytest.mark.parametrize(
     ("configured", "expected"),
     [
-        ("all", {"list_folders", "list_chats", "get_messages", "search_messages"}),
         (
-            "none+list_chats,get_messages,search_messages,send_message",
-            {"list_chats", "get_messages", "search_messages"},
+            "all",
+            {"list_folders", "list_chats", "get_messages", "search_messages", "inspect_document"},
+        ),
+        (
+            "none+list_chats,get_messages,search_messages,inspect_document,send_message",
+            {"list_chats", "get_messages", "search_messages", "inspect_document"},
         ),
     ],
 )
